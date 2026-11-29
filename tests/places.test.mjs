@@ -68,3 +68,53 @@ test('調味料が全部「あり」なら、その旨を出して開くボタ�
   const h = a.$('foodListHtml()');
   assert.ok(h.includes('切れているものはありません') && h.includes('残りの調味料 1品'));
 });
+
+test('「飲み物」と「サプリ」の場所がある。名前から振り分け、粉の茶やだしは入らない', () => {
+  const a = loadApp({ today: T, storage: {}, expectClean: true });
+  assert.ok(a.$('PLACES.includes("飲み物") && PLACES.includes("サプリ")'));
+  for (const n of ['飲料水', '水', '炭酸水', '缶コーヒー', '豆乳', 'オレンジジュース', 'ミネラルウォーター'])
+    assert.equal(a.$(`guessPlace(${JSON.stringify(n)})`), '飲み物', n);
+  for (const n of ['プロテイン', 'ホエイプロテイン', 'クレアチン', 'マルチビタミン', '亜鉛', 'EAA'])
+    assert.equal(a.$(`guessPlace(${JSON.stringify(n)})`), 'サプリ', n);
+  assert.equal(a.$('guessPlace("粉こんぶ茶")'), '常温');
+  assert.equal(a.$('guessPlace("冷凍ブロッコリー")'), '冷凍');
+  assert.equal(a.$('placeOf(addFood("炭酸水", ""))'), '飲み物');
+  assert.equal(a.$('placeOf(addFood("クレアチン", ""))'), 'サプリ');
+  a.$('UI.place = "飲み物"');
+  let h = a.$('foodListHtml()');
+  assert.ok(h.includes('炭酸水') && !h.includes('クレアチン'));
+  a.$('UI.place = "サプリ"'); h = a.$('foodListHtml()');
+  assert.ok(h.includes('クレアチン') && !h.includes('炭酸水'));
+  a.$('UI.place = "常温"'); h = a.$('foodListHtml()');
+  assert.ok(!h.includes('炭酸水') && !h.includes('クレアチン'), '常温の欄には出さない');
+});
+
+test('保存・同期するデータの place は古い版でも通る「常温」、本当の場所は zone（古い版が書き換えない）', () => {
+  const a = loadApp({ today: T, storage: {}, expectClean: true });
+  a.$('addFood("缶コーヒー", "飲み物")');
+  const f = JSON.parse(a.$('JSON.stringify(syncDoc().foods.find(x => x.name === "缶コーヒー"))'));
+  assert.equal(f.place, '常温');
+  assert.equal(f.zone, '飲み物');
+  assert.ok(['冷蔵', '冷凍', '野菜・果物', '常温', '調味料'].includes(f.place));
+});
+
+test('古い版の端末が zone を残したまま状態だけ変えて同期しても、飲み物のまま', () => {
+  const a = loadApp({ today: T, storage: {}, expectClean: true });
+  const id = a.$('addFood("炭酸水", "飲み物").id');
+  const doc = JSON.parse(a.$('JSON.stringify(syncDoc())'));
+  const x = doc.foods.find(y => y.id === id); x.status = 'out'; x.updated = Date.now() + 1000;
+  a.$(`mergeRemote(${JSON.stringify(doc)})`);
+  assert.equal(a.$(`placeOf(S.foods.find(y => y.id === ${JSON.stringify(id)}))`), '飲み物');
+  assert.equal(a.$(`S.foods.find(y => y.id === ${JSON.stringify(id)}).status`), 'out');
+});
+
+test('飲み物から別の場所へ移すと zone を外す。読み込み直しても保たれる', () => {
+  const a = loadApp({ today: T, storage: {}, expectClean: true });
+  const id = a.$('addFood("牛乳", "飲み物").id');
+  a.$(`setPlace(S.foods.find(y => y.id === ${JSON.stringify(id)}), "冷蔵"); save()`);
+  assert.equal(a.$(`placeOf(S.foods.find(y => y.id === ${JSON.stringify(id)}))`), '冷蔵');
+  const b = loadApp({ today: T, storage: { 'kitchen.v1': a.$('lsGet(KEY)') }, expectClean: true });
+  assert.equal(b.$(`placeOf(S.foods.find(y => y.id === ${JSON.stringify(id)}))`), '冷蔵');
+  const c = loadApp({ today: T, storage: { 'kitchen.v1': old([Object.assign(f('w', 'プロテイン', '常温'), { zone: 'サプリ', pv: 6 })]) }, expectClean: true });
+  assert.equal(c.$('placeOf(S.foods[0])'), 'サプリ');
+});
