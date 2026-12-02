@@ -22,7 +22,8 @@ test('量の書き方をgに直す', () => {
   assert.equal(grams(a, 'おろしにんにく', '2cm'), 1);
   assert.equal(grams(a, 'すりごま', '大さじ1'), 9);
   assert.equal(grams(a, 'ほうれん草', '１束（２００ｇ）'), 200);
-  assert.equal(grams(a, '韓国のり', '適量'), null);
+  assert.equal(grams(a, '韓国のり', '適量'), 1, '適量は目安の重さがある食材だけ数える');
+  assert.equal(grams(a, 'しめじ', '適量'), null);
   assert.equal(grams(a, 'しめじ', '1房'), null, '重さの分からない単位は計算しない');
 });
 test('材料名の揺れを成分表に当てる', () => {

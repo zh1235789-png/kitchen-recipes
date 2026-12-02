@@ -9,9 +9,9 @@ test('初期レシピは全部、材料から計算したPFC・食物繊維・�
   const a = app();
   const bad = norm(a.$('S.recipes.filter(r => { const p = recipePfc(r); return !r.pfcAuto || !p || !(p.kcal > 0) || p.p == null || p.fib == null || p.salt == null; }).map(r => r.title)'));
   assert.deepEqual(bad, []);
-  // 計算できない材料は好みのトッピング以外に無い
+  // 計算できない材料は無い（韓国のり「適量」も目安の1gで数える）
   const skipped = norm(a.$('S.recipes.flatMap(r => computeRecipe(r).skipped)'));
-  assert.deepEqual(skipped, ['韓国のり（適量）']);
+  assert.deepEqual(skipped, []);
 });
 test('文章からPFCを拾う（全角数字・「約」・g付きも）', () => {
   const a = app();
@@ -82,4 +82,36 @@ test('自動計算を手入力に切り替えるとき、手入力欄には今�
   a.$('renderSheet()');
   const p = a.$('recipePfc(getRecipe("seed-c4m1")).p');
   assert.match(html, new RegExp('id="eP" placeholder="P" value="' + p + '"'));
+});
+
+test('よく使う食材が成分表で引ける・別物に当たらない', () => {
+  const a = app();
+  const hit = n => a.$(`(nutrFood(${JSON.stringify(n)}) || {names:[null]}).names[0]`);
+  for (const n of ['無調整豆乳', 'プロテイン', 'オートミール', '重曹', 'プレーンヨーグルト', '豆腐', '小麦粉', 'ケチャップ', 'きなこ', 'ミックスナッツ', 'ブルーベリー', '餅', '青じそドレッシング', '玉ねぎドレッシング', 'お好みソース', 'ビーフシチューのルー', '粉こんぶ茶', '粉しいたけ茶', '缶コーヒー', 'シナモン', 'タバスコ'])
+    assert.ok(hit(n), n + ' が成分表に無い');
+  assert.equal(hit('たまねぎ'), '玉ねぎ');
+  assert.equal(hit('塩昆布'), '塩昆布');
+  assert.equal(hit('簡単酢'), '簡単酢');
+  assert.equal(hit('さば缶'), 'さば水煮缶');
+  assert.equal(hit('かつおぶし'), '鰹節');
+  assert.equal(hit('プロテインオートミール'), null);
+});
+test('プロテイン蒸しパンは材料が全部数えられる', () => {
+  const a = app();
+  const r = { pfcAuto: true, servings: '1食分', ingredients: [
+    { name: '卵', amount: '50g' }, { name: '無調整豆乳', amount: '120g' }, { name: 'プロテイン', amount: '30g' },
+    { name: 'オートミール', amount: '40g' }, { name: '重曹', amount: '1.5g' }, { name: 'プレーンヨーグルト', amount: '15g' }] };
+  const c = norm(a.$(`computeRecipe(${JSON.stringify(r)})`));
+  assert.deepEqual(c.skipped, []);
+  assert.ok(c.pfc.kcal > 300 && c.pfc.kcal < 400, String(c.pfc.kcal));
+  assert.ok(c.pfc.p > 30, String(c.pfc.p));
+});
+test('量の無い水・こしょうは0として数え、プロテイン1杯・豆腐1丁もgに直す', () => {
+  const a = app();
+  const c = norm(a.$('computeRecipe({ pfcAuto: true, servings: "1食分", ingredients: [{ name: "こしょう", amount: "" }, { name: "水", amount: "適量" }] })'));
+  assert.deepEqual(c.skipped, []);
+  assert.equal(a.$('amountToGrams("1杯", nutrFood("プロテイン"))'), 30);
+  assert.equal(a.$('amountToGrams("1丁", nutrFood("豆腐"))'), 300);
+  assert.equal(a.$('amountToGrams("適量", nutrFood("韓国のり"))'), 1);
+  assert.equal(a.$('amountToGrams("適量", nutrFood("鶏むね肉"))'), null);
 });
