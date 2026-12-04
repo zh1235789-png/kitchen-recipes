@@ -620,6 +620,14 @@ function computeRecipe(r){
   const pfc = { kcal: r1(sum.kcal), p: r1(sum.p), f: r1(sum.f), c: r1(sum.c), fib: r10(sum.fib), salt: r10(sum.salt), per, auto: true };
   return { pfc, rows, skipped, counted, yield: y };
 }
+// 「作った」1回分。HealthTracker が Gist から読んで食事に足す（1食分のPFC。id で二重取り込みを防ぐ）
+function cookEntry(r){
+  const pf = recipePfc(r);
+  if (!pf || !(Number(pf.kcal) > 0)) return null;
+  const n = x => Math.round((Number(x) || 0) * 10) / 10;
+  return { id: 'ck' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d: todayStr(), ts: Date.now(),
+    title: r.title, per: pf.per || '1食', kcal: Math.round(Number(pf.kcal)), p: n(pf.p), f: n(pf.f), c: n(pf.c) };
+}
 // 一覧・並べ替えで使う値。自動計算のレシピはその場で計算する
 function recipePfc(r){ return r.pfcAuto ? computeRecipe(r).pfc : (r.pfc || null); }
 // 材料のgを直す。量の文の「1枚」「大さじ1」などは g に置き換え、（一口大）のような注記は残す
@@ -1464,8 +1472,8 @@ function onClick(e){
     case 'new-recipe': SHEET = { mode: 'edit', id: null }; renderSheet(); document.getElementById('sheet').classList.add('on'); break;
     case 'close-sheet': closeSheet(); break;
     case 'fav': { const r = getRecipe(id); if (r) { r.fav = !r.fav; save(); renderSheet(); } break; }
-    case 'cooked': { const r = getRecipe(id); if (r) { (r.cooked = r.cooked || []).push(todayStr()); save(); renderSheet(); toast('作った記録をつけました（' + r.cooked.length + '回目）'); } break; }
-    case 'uncook': { const r = getRecipe(id); if (r && r.cooked && r.cooked.length) { r.cooked.pop(); save(); renderSheet(); } break; }
+    case 'cooked': { const r = getRecipe(id); if (r) { const ent = cookEntry(r); (r.cooked = r.cooked || []).push(todayStr()); if (ent) (r.cookLog = r.cookLog || []).push(ent); save(); renderSheet(); toast('作った記録をつけました（' + r.cooked.length + '回目）' + (ent ? (SY.token ? '・1食分をHealthTrackerへ' : '・HealthTrackerへ送るには同期の設定が必要です') : '・PFCが無いのでHealthTrackerへは送りません')); } break; }
+    case 'uncook': { const r = getRecipe(id); if (r && r.cooked && r.cooked.length) { const d = r.cooked.pop(); const L = r.cookLog || []; if (L.length && L[L.length - 1].d === d) L.pop(); save(); renderSheet(); } break; }
     case 'missing-to-shop': { const r = getRecipe(id); if (r) { const n = missingToShop(r); renderSheet(); toast(n + '品を買い物リストに入れました'); } break; }
     case 'ing-to-shop': { const r = getRecipe(id); const nm = b.dataset.name; const f = findFood(nm); if (f) { f.status = f.status === 'have' ? 'low' : f.status; f.noShop = false; save(); } else addShop(nm, r ? r.title : ''); renderSheet(); toast(nm + ' を買い物リストへ'); break; }
     case 'edit-recipe': SHEET = { mode: 'edit', id }; renderSheet(); document.getElementById('sheet').scrollTop = 0; break;
