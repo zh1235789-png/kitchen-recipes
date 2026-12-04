@@ -29,3 +29,16 @@ test('PFCが無いレシピは cookLog に入れない（作った回数は数�
   assert.equal(a.$('S.recipes[0].cooked.length'), 1);
   assert.equal(a.$('(S.recipes[0].cookLog || []).length'), 0);
 });
+test('PFCなしで作った分を取り消しても、前の回のPFC記録は消えない（Codex指摘）', () => {
+  const a = app();
+  const id = a.$('S.recipes[0].id');
+  a.$(`SHEET = { mode: 'recipe', id: ${JSON.stringify(id)} }`);
+  click(a, 'cooked', id);
+  a.$('S.recipes[0].pfcAuto = false; S.recipes[0].pfc = null');
+  click(a, 'cooked', id);
+  click(a, 'uncook', id);
+  assert.equal(a.$('S.recipes[0].cooked.length'), 1);
+  assert.equal(a.$('S.recipes[0].cookLog.length'), 1);
+  click(a, 'uncook', id);
+  assert.equal(a.$('S.recipes[0].cookLog.length'), 0);
+});
