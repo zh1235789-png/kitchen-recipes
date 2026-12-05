@@ -15,6 +15,7 @@ test('作ったを押すと1食分のPFCが cookLog に入り、取り消すと�
   const L = norm(a.$('S.recipes[0].cookLog'));
   assert.equal(L.length, 1);
   assert.equal(L[0].kcal, pf.kcal); assert.equal(L[0].p, pf.p);
+  assert.equal(L[0].fib, pf.fib == null ? null : Math.round(pf.fib * 10) / 10); // HealthTrackerの食物繊維に使う
   assert.equal(L[0].d, '2026-12-04'); assert.match(L[0].id, /^ck/);
   assert.ok(a.$('JSON.parse(localStorage.getItem(KEY)).recipes[0].cookLog.length') === 1);
   click(a, 'uncook', id);

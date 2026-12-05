@@ -154,7 +154,7 @@ ol.steps li{margin-bottom:8px}
   <button data-tab="settings" class="tab-btn"><span class="ic">⚙️</span>設定</button>
 </nav>
 <script>
-const APP_VERSION = '2026-11-25.11';
+const APP_VERSION = '2026-12-05.1';
 const KEY = 'kitchen.v1';
 // 「飲み物」「サプリ」は 2026-11-29 に足した。古い版のアプリは知らない場所を名前から推定し直してしまうので、
 // place には古い版でも通る「常温」を入れておき、本当の場所は zone に持つ（読むときは placeOf、変えるときは setPlace）
@@ -626,7 +626,7 @@ function cookEntry(r){
   if (!pf || !(Number(pf.kcal) > 0)) return null;
   const n = x => Math.round((Number(x) || 0) * 10) / 10;
   return { id: 'ck' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d: todayStr(), ts: Date.now(),
-    title: r.title, per: pf.per || '1食', kcal: Math.round(Number(pf.kcal)), p: n(pf.p), f: n(pf.f), c: n(pf.c) };
+    title: r.title, per: pf.per || '1食', kcal: Math.round(Number(pf.kcal)), p: n(pf.p), f: n(pf.f), c: n(pf.c), fib: pf.fib == null ? null : n(pf.fib) };
 }
 // 一覧・並べ替えで使う値。自動計算のレシピはその場で計算する
 function recipePfc(r){ return r.pfcAuto ? computeRecipe(r).pfc : (r.pfc || null); }
