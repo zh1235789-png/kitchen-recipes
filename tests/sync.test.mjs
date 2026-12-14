@@ -155,3 +155,74 @@ test('Mac のスクリプト（kitchen_add_recipe.py）で Gist に足したレ�
   assert.equal(p.p, 24); // (鮭200g×22.3 + しめじ100g×2.7 + 醤油12g×7.7)/100 ÷ 2 = 24.1
   assert.ok(a.$('S.recipes.length') > 34, '初期レシピは消えない');
 });
+
+// 2026-12-14：片方の端末で「作った」、同期前にもう片方で同じレシピを直すと、作った記録が落ちて HealthTracker の食事も消えていた
+const cookOn = (a, id) => { a.$(`SHEET = { mode: 'recipe', id: ${JSON.stringify(id)} }`); a.$(`onClick({ target: { closest: s => s === '[data-act]' ? { dataset: { act: 'cooked', id: ${JSON.stringify(id)} } } : null } })`); };
+const uncookOn = (a, id) => a.$(`onClick({ target: { closest: s => s === '[data-act]' ? { dataset: { act: 'uncook', id: ${JSON.stringify(id)} } } : null } })`);
+const rec = (a, id) => norm(a.$(`S.recipes.find(r => r.id === ${JSON.stringify(id)})`));
+
+test('片方で作った・片方でお気に入りを押しても、同期後に作った記録が両方に残る', () => {
+  const phone = fresh(), ipad = fresh();
+  const id = phone.$('S.recipes[0].id');
+  cookOn(phone, id);
+  ipad.$(`S.recipes.find(r => r.id === ${JSON.stringify(id)}).fav = true; save()`);
+  // iPad の方が新しい（お気に入りを後に押した）
+  ipad.$(`S.recipes.find(r => r.id === ${JSON.stringify(id)}).updated = Date.now() + 1000`);
+  ipad.$(`mergeRemote(${JSON.stringify(doc(phone))})`);
+  const r = rec(ipad, id);
+  assert.equal(r.fav, true);
+  assert.equal(r.cookLog.length, 1);
+  assert.equal(r.cooked.length, 1);
+  phone.$(`mergeRemote(${JSON.stringify(doc(ipad))})`);
+  assert.equal(rec(phone, id).cookLog.length, 1);
+  assert.equal(rec(phone, id).fav, true);
+});
+
+test('取り消しは印で相手に届き、相手の古い記録で生き返らない', () => {
+  const phone = fresh();
+  const id = phone.$('S.recipes[0].id');
+  cookOn(phone, id);
+  const ipad = fresh(); ipad.$(`mergeRemote(${JSON.stringify(doc(phone))})`);
+  assert.equal(rec(ipad, id).cookLog.length, 1);
+  const ck = rec(phone, id).cookLog[0].id;
+  uncookOn(phone, id);
+  assert.ok(rec(phone, id).uncooked[ck]);
+  // iPad のレシピの方が新しくても、取り消しは届く
+  ipad.$(`S.recipes.find(r => r.id === ${JSON.stringify(id)}).updated = Date.now() + 5000`);
+  ipad.$(`mergeRemote(${JSON.stringify(doc(phone))})`);
+  assert.equal(rec(ipad, id).cookLog.length, 0);
+  assert.equal(rec(ipad, id).cooked.length, 0);
+  assert.ok(rec(ipad, id).uncooked[ck]);
+  phone.$(`mergeRemote(${JSON.stringify(doc(ipad))})`);
+  assert.equal(rec(phone, id).cookLog.length, 0);
+});
+
+test('合わせた後でも「最後の記録を取り消す」が cookLog の最後の記録を消す', () => {
+  const phone = fresh(), ipad = fresh();
+  const id = phone.$('S.recipes[0].id');
+  cookOn(phone, id);
+  cookOn(ipad, id);
+  ipad.$(`S.recipes.find(r => r.id === ${JSON.stringify(id)}).updated = Date.now() + 1000`);
+  ipad.$(`mergeRemote(${JSON.stringify(doc(phone))})`);
+  assert.equal(rec(ipad, id).cookLog.length, 2);
+  assert.equal(rec(ipad, id).cooked.length, 2);
+  uncookOn(ipad, id);
+  assert.equal(rec(ipad, id).cookLog.length, 1);
+  assert.equal(rec(ipad, id).cooked.length, 1);
+});
+
+test('「鮭」と「冷凍鮭」、「生しいたけ」と「乾燥しいたけ」は同期でまとめられない', () => {
+  const a = fresh(), b = fresh();
+  a.$('addFood("鮭"); addFood("生しいたけ")');
+  b.$('addFood("冷凍鮭"); addFood("乾燥しいたけ")');
+  a.$(`mergeRemote(${JSON.stringify(doc(b))})`);
+  for (const n of ['鮭', '冷凍鮭', '生しいたけ', '乾燥しいたけ']) assert.ok(food(a, n), n + ' が消えた');
+  // 同じ端末でも「冷凍鮭」を足せる
+  const c = fresh(); c.$('addFood("鮭"); addFood("冷凍鮭")');
+  assert.ok(food(c, '冷凍鮭'));
+  // カタカナとひらがなの違いだけなら1つにまとめる
+  const d = fresh(), e = fresh();
+  d.$('addFood("ズッキーニ")'); e.$('addFood("ずっきーに")');
+  d.$(`mergeRemote(${JSON.stringify(doc(e))})`);
+  assert.equal(norm(d.$('S.foods.filter(f => sameKey(f.name) === sameKey("ズッキーニ")).length')), 1);
+});

@@ -216,6 +216,9 @@ function norm(name){
 }
 // いつも家にある前提で、足りない判定に数えないもの
 const STAPLES = ['水', 'お湯', '湯', '塩', 'こしょう', '塩こしょう', '油', 'さらだ油', '氷'];
+// 在庫の重複まとめ・追加で使う「同じ名前」の比較。norm と違い「冷凍」「乾燥」「生」「おろし」やかっこ書きを外さない
+// （「鮭」と「冷凍鮭」、「生しいたけ」と「乾燥しいたけ」は別の食材。2026-12-14）
+function sameKey(name){ return kataToHira(String(name || '').replace(/[\s　]/g, '')).toLowerCase(); }
 function isStaple(name){ return STAPLES.includes(norm(name)); }
 function nameMatch(ing, food){
   const a = norm(ing), b = norm(food);
@@ -922,6 +925,28 @@ function save(){
   return saveOk;
 }
 
+// 同じレシピの「作った」の記録は、新しい方を丸ごと採ると片方で押した分が落ちる（→ HealthTracker の食事も消えていた）。
+// cookLog は記録IDで両方を合わせ、取り消した記録は取り消しの印（uncooked）で除く。印は60日で捨てる
+function mergeCooks(win, lose){
+  const cut = Date.now() - 60 * 86400000;
+  const uncooked = {};
+  for (const src of [lose.uncooked, win.uncooked]) if (src && typeof src === 'object') for (const id of Object.keys(src)) if (typeof src[id] === 'number' && src[id] >= cut) uncooked[id] = Math.max(uncooked[id] || 0, src[id]);
+  const wl = Array.isArray(win.cookLog) ? win.cookLog : [], ll = Array.isArray(lose.cookLog) ? lose.cookLog : [];
+  const has = new Set(wl.filter(e => e && e.id).map(e => e.id));
+  const cooked = Array.isArray(win.cooked) ? win.cooked.slice() : [];
+  // 勝った方に残っているが取り消された記録は、作った回数からも1回分引く
+  for (const e of wl) if (e && e.id && uncooked[e.id]) { const i = cooked.lastIndexOf(e.d); if (i >= 0) cooked.splice(i, 1); }
+  const added = ll.filter(e => e && e.id && !has.has(e.id) && !uncooked[e.id]);
+  for (const e of added) cooked.push(e.d);
+  const cookLog = wl.filter(e => !(e && e.id && uncooked[e.id])).concat(added).sort((a, b) => ((a && a.ts) || 0) - ((b && b.ts) || 0));
+  cooked.sort();
+  // 「最後の記録を取り消す」は cookLog の n（何回目か）で照らし合わせるので、合わせた後の回数で振り直す
+  let at = 0;
+  for (const e of cookLog) { if (!e) continue; let i = cooked.indexOf(e.d, at); if (i < 0) i = cooked.lastIndexOf(e.d); if (i >= 0) { e.n = i + 1; at = i + 1; } }
+  const out = Object.assign({}, win, { cooked, cookLog });
+  if (Object.keys(uncooked).length) out.uncooked = uncooked; else delete out.uncooked;
+  return out;
+}
 // 相手（Gist）のデータと1件ずつ比べて新しい方を採る。相手が空・壊れていれば何もしない（自分のデータを消さない）
 function mergeRemote(R){
   if (!R || R.app !== 'kitchen-recipes' || !validState(R)) return false;
@@ -944,7 +969,7 @@ function mergeRemote(R){
       const del = Math.max(mdel[k] || 0, rdel[k] || 0);
       if (del && del >= wt) { deleted[k] = del; continue; }
       delete deleted[k];
-      out.push(win);
+      out.push(col === 'recipes' && m && t ? mergeCooks(win, win === m ? t : m) : win);
     }
     // 自分の並び順を保ち、相手にしかないものを先頭に
     const order = new Map([...(S[col] || [])].map((x, i) => [x && x.id, i]));
@@ -955,13 +980,13 @@ function mergeRemote(R){
   for (const col of ['foods', 'shop']) {
     const byName = new Map();
     for (const x of S[col]) {
-      const n = norm(x.name), prev = byName.get(n);
+      const n = sameKey(x.name), prev = byName.get(n);
       if (!prev) { byName.set(n, x); continue; }
       const [keep, drop] = (x.updated || 0) > (prev.updated || 0) ? [x, prev] : [prev, x];
       byName.set(n, keep);
       deleted[col + ':' + drop.id] = Math.max(keep.updated || 0, 1);
     }
-    S[col] = S[col].filter(x => byName.get(norm(x.name)) === x);
+    S[col] = S[col].filter(x => byName.get(sameKey(x.name)) === x);
   }
   // 古い版の端末から来た食材も「野菜・果物」へ振り分ける
   for (const f of S.foods) fixPlace(f);
@@ -1380,7 +1405,7 @@ function foodSheetHtml(){
 function addFood(name, place){
   name = String(name || '').trim();
   if (!name) return null;
-  const ex = S.foods.find(f => norm(f.name) === norm(name));
+  const ex = S.foods.find(f => sameKey(f.name) === sameKey(name));
   if (ex) { ex.status = 'have'; ex.noShop = false; ex.updated = Date.now(); if (place) setPlace(ex, place); save(); return ex; }
   const f = { id: uid('f'), name, place: '冷蔵', status: 'have', exp: '', memo: '', updated: Date.now(), pv: 6 };
   setPlace(f, PLACES.includes(place) ? place : guessPlace(name));
@@ -1473,7 +1498,7 @@ function onClick(e){
     case 'close-sheet': closeSheet(); break;
     case 'fav': { const r = getRecipe(id); if (r) { r.fav = !r.fav; save(); renderSheet(); } break; }
     case 'cooked': { const r = getRecipe(id); if (r) { const ent = cookEntry(r); (r.cooked = r.cooked || []).push(todayStr()); if (ent) { ent.n = r.cooked.length; (r.cookLog = r.cookLog || []).push(ent); } save(); renderSheet(); toast('作った記録をつけました（' + r.cooked.length + '回目）' + (ent ? (SY.token ? '・1食分をHealthTrackerへ' : '・HealthTrackerへ送るには同期の設定が必要です') : '・PFCが無いのでHealthTrackerへは送りません')); } break; }
-    case 'uncook': { const r = getRecipe(id); if (r && r.cooked && r.cooked.length) { const n = r.cooked.length; r.cooked.pop(); const L = r.cookLog || []; if (L.length && L[L.length - 1].n === n) L.pop(); save(); renderSheet(); } break; }
+    case 'uncook': { const r = getRecipe(id); if (r && r.cooked && r.cooked.length) { const n = r.cooked.length; r.cooked.pop(); const L = r.cookLog || []; if (L.length && L[L.length - 1].n === n) { const e = L.pop(); if (e && e.id) (r.uncooked = r.uncooked || {})[e.id] = Date.now(); } save(); renderSheet(); } break; }
     case 'missing-to-shop': { const r = getRecipe(id); if (r) { const n = missingToShop(r); renderSheet(); toast(n + '品を買い物リストに入れました'); } break; }
     case 'ing-to-shop': { const r = getRecipe(id); const nm = b.dataset.name; const f = findFood(nm); if (f) { f.status = f.status === 'have' ? 'low' : f.status; f.noShop = false; save(); } else addShop(nm, r ? r.title : ''); renderSheet(); toast(nm + ' を買い物リストへ'); break; }
     case 'edit-recipe': SHEET = { mode: 'edit', id }; renderSheet(); document.getElementById('sheet').scrollTop = 0; break;
