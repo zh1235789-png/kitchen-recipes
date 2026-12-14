@@ -104,7 +104,7 @@ test('syncNow: Gistを読んでマージし、変わった中身を書き戻す�
   a.fetch = async (url, opts = {}) => {
     calls.push({ url, method: opts.method || 'GET', body: opts.body });
     const ok = (j) => ({ ok: true, status: 200, json: async () => j });
-    if (url.endsWith('/gists?per_page=100')) return ok([{ id: 'g1', files: { 'kitchen-recipes.json': {} } }]);
+    if (url.endsWith('/gists?per_page=100&page=1')) return ok([{ id: 'g1', files: { 'kitchen-recipes.json': {} } }]);
     if (url.endsWith('/gists/g1') && (opts.method || 'GET') === 'GET') return ok({ files: { 'kitchen-recipes.json': { content: JSON.stringify(remote) } } });
     if (url.endsWith('/gists/g1') && opts.method === 'PATCH') return ok({});
     throw new Error('想定外 ' + url);
