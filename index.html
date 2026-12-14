@@ -926,11 +926,11 @@ function save(){
 }
 
 // 同じレシピの「作った」の記録は、新しい方を丸ごと採ると片方で押した分が落ちる（→ HealthTracker の食事も消えていた）。
-// cookLog は記録IDで両方を合わせ、取り消した記録は取り消しの印（uncooked）で除く。印は60日で捨てる
+// cookLog は記録IDで両方を合わせ、取り消した記録は取り消しの印（uncooked）で除く。
+// 印は捨てない（捨てると、長く同期していない端末に残る古い記録が生き返る。1件数十バイトなので溜まっても小さい。Codex指摘）
 function mergeCooks(win, lose){
-  const cut = Date.now() - 60 * 86400000;
   const uncooked = {};
-  for (const src of [lose.uncooked, win.uncooked]) if (src && typeof src === 'object') for (const id of Object.keys(src)) if (typeof src[id] === 'number' && src[id] >= cut) uncooked[id] = Math.max(uncooked[id] || 0, src[id]);
+  for (const src of [lose.uncooked, win.uncooked]) if (src && typeof src === 'object') for (const id of Object.keys(src)) if (typeof src[id] === 'number') uncooked[id] = Math.max(uncooked[id] || 0, src[id]);
   const wl = Array.isArray(win.cookLog) ? win.cookLog : [], ll = Array.isArray(lose.cookLog) ? lose.cookLog : [];
   const has = new Set(wl.filter(e => e && e.id).map(e => e.id));
   const cooked = Array.isArray(win.cooked) ? win.cooked.slice() : [];

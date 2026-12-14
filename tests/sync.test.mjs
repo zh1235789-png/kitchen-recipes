@@ -226,3 +226,16 @@ test('「鮭」と「冷凍鮭」、「生しいたけ」と「乾燥しいた�
   d.$(`mergeRemote(${JSON.stringify(doc(e))})`);
   assert.equal(norm(d.$('S.foods.filter(f => sameKey(f.name) === sameKey("ズッキーニ")).length')), 1);
 });
+
+test('取り消しの印は時間がたっても捨てず、長く同期していない端末の古い記録で生き返らない（Codex指摘）', () => {
+  const phone = fresh();
+  const id = phone.$('S.recipes[0].id');
+  cookOn(phone, id);
+  const old = fresh(); old.$(`mergeRemote(${JSON.stringify(doc(phone))})`);
+  uncookOn(phone, id);
+  const ck = Object.keys(rec(phone, id).uncooked)[0];
+  phone.$(`S.recipes.find(r => r.id === ${JSON.stringify(id)}).uncooked[${JSON.stringify(ck)}] = Date.now() - 400 * 86400000`);
+  phone.$(`mergeRemote(${JSON.stringify(doc(old))})`);
+  assert.equal(rec(phone, id).cookLog.length, 0);
+  assert.ok(rec(phone, id).uncooked[ck]);
+});
