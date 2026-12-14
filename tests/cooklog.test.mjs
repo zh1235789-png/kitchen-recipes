@@ -22,13 +22,16 @@ test('作ったを押すと1食分のPFCが cookLog に入り、取り消すと�
   assert.equal(a.$('S.recipes[0].cookLog.length'), 0);
   assert.equal(a.$('S.recipes[0].cooked.length'), 0);
 });
-test('PFCが無いレシピは cookLog に入れない（作った回数は数える）', () => {
+test('PFCが無いレシピは nopfc の印つきで cookLog に入る（HealthTrackerは食事にしない。作った回数は数える）', () => {
   const a = app();
   a.$('S.recipes.unshift({ id: "rx", title: "外食", ingredients: [], steps: [], tags: [], cooked: [], pfcAuto: false, pfc: null })');
   a.$(`SHEET = { mode: 'recipe', id: 'rx' }`);
   click(a, 'cooked', 'rx');
   assert.equal(a.$('S.recipes[0].cooked.length'), 1);
-  assert.equal(a.$('(S.recipes[0].cookLog || []).length'), 0);
+  const L = norm(a.$('S.recipes[0].cookLog'));
+  assert.equal(L.length, 1);
+  assert.equal(L[0].nopfc, true);
+  assert.equal(L[0].kcal, undefined);
 });
 test('PFCなしで作った分を取り消しても、前の回のPFC記録は消えない（Codex指摘）', () => {
   const a = app();

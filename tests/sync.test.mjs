@@ -239,3 +239,13 @@ test('取り消しの印は時間がたっても捨てず、長く同期して�
   assert.equal(rec(phone, id).cookLog.length, 0);
   assert.ok(rec(phone, id).uncooked[ck]);
 });
+
+test('PFCの無いレシピでも、片方で作った回数は同期で落ちない（Codex指摘）', () => {
+  const phone = fresh(), ipad = fresh();
+  for (const a of [phone, ipad]) a.$('S.recipes.unshift({ id: "rx", title: "外食", ingredients: [], steps: [], tags: ["外食"], cooked: [], pfcAuto: false, pfc: null, updated: 1 })');
+  cookOn(phone, 'rx');
+  ipad.$('S.recipes.find(r => r.id === "rx").fav = true; S.recipes.find(r => r.id === "rx").updated = Date.now() + 1000');
+  ipad.$(`mergeRemote(${JSON.stringify(doc(phone))})`);
+  assert.equal(rec(ipad, 'rx').cooked.length, 1);
+  assert.equal(rec(ipad, 'rx').fav, true);
+});
